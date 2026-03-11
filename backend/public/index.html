@@ -1,0 +1,973 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>🚑 AmbulanceConnect AI — Live GPS Dispatch</title>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;600;700&family=Share+Tech+Mono&family=Exo+2:wght@300;400;600;800&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#09101f;--bg2:#0e1729;--bg3:#131f36;
+  --red:#ff2d55;--orange:#ff6b35;--yellow:#ffd60a;
+  --green:#30d158;--blue:#0a84ff;--cyan:#32ade6;--purple:#bf5af2;
+  --txt:#e2e8f0;--txt2:#7c8db0;--txt3:#3d4f6e;
+  --border:rgba(255,255,255,0.07);
+  --f1:'Rajdhani',sans-serif;--f2:'Share Tech Mono',monospace;--f3:'Exo 2',sans-serif;
+}
+html,body{height:100%;background:var(--bg);color:var(--txt);font-family:var(--f3);overflow:hidden}
+::-webkit-scrollbar{width:4px}::-webkit-scrollbar-thumb{background:var(--red);border-radius:2px}
+
+#app{display:grid;grid-template-rows:58px 1fr;height:100vh}
+#main{display:grid;grid-template-columns:320px 1fr 290px;overflow:hidden}
+
+/* HEADER */
+#header{display:flex;align-items:center;justify-content:space-between;padding:0 20px;background:var(--bg2);border-bottom:1px solid var(--border);z-index:999}
+.logo{display:flex;align-items:center;gap:10px}
+.logo-icon{width:38px;height:38px;background:var(--red);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:20px;animation:pulseR 2s ease-in-out infinite}
+@keyframes pulseR{0%,100%{box-shadow:0 0 12px rgba(255,45,85,.4)}50%{box-shadow:0 0 32px rgba(255,45,85,1)}}
+.logo-text{font-family:var(--f1);font-size:21px;font-weight:700;letter-spacing:2px}
+.logo-text span{color:var(--red)}
+.header-mid{display:flex;align-items:center;gap:16px}
+.hstatus{display:flex;align-items:center;gap:6px;font-family:var(--f2);font-size:11px}
+.dot-live{width:7px;height:7px;border-radius:50%;animation:blink 1.4s ease infinite}
+.dot-live.on{background:var(--green)} .dot-live.off{background:var(--red)} .dot-live.gps{background:var(--cyan)}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.2}}
+.gps-badge{display:flex;align-items:center;gap:5px;font-family:var(--f2);font-size:10px;padding:3px 9px;border-radius:12px;background:rgba(50,173,230,.12);border:1px solid rgba(50,173,230,.3);color:var(--cyan)}
+.gps-badge.active{background:rgba(50,173,230,.2);animation:glow-cyan 1.5s ease infinite}
+@keyframes glow-cyan{0%,100%{box-shadow:0 0 6px rgba(50,173,230,.3)}50%{box-shadow:0 0 16px rgba(50,173,230,.8)}}
+#clock{font-family:var(--f2);font-size:12px;color:var(--txt2)}
+
+/* SIDEBARS */
+#left,#right{background:var(--bg2);overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:11px}
+#left{border-right:1px solid var(--border)}
+#right{border-left:1px solid var(--border)}
+
+/* CARD */
+.card{background:var(--bg3);border:1px solid var(--border);border-radius:11px;padding:13px}
+.card-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:11px}
+.card-title{font-family:var(--f1);font-size:11px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:var(--txt2)}
+
+/* STATS */
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.stat{background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:9px;padding:10px;text-align:center}
+.stat-n{font-family:var(--f1);font-size:28px;font-weight:700;line-height:1;margin-bottom:3px}
+.stat-l{font-size:9px;letter-spacing:1.5px;text-transform:uppercase;color:var(--txt2)}
+.c-blue{color:var(--blue)}.c-green{color:var(--green)}.c-orange{color:var(--orange)}.c-red{color:var(--red)}.c-cyan{color:var(--cyan)}.c-purple{color:var(--purple)}
+
+/* API TAG */
+.api-tag{display:inline-flex;align-items:center;gap:5px;font-family:var(--f2);font-size:10px;padding:3px 8px;border-radius:4px;margin-bottom:10px}
+.api-tag.ok{background:rgba(48,209,88,.1);color:var(--green);border:1px solid rgba(48,209,88,.25)}
+.api-tag.err{background:rgba(255,45,85,.1);color:var(--red);border:1px solid rgba(255,45,85,.25)}
+
+/* FORM */
+.form-lbl{font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--txt2);margin-bottom:5px;display:block}
+#severity{width:100%;background:rgba(255,255,255,.05);border:1px solid var(--border);border-radius:8px;color:var(--txt);padding:9px 12px;font-family:var(--f3);font-size:13px;appearance:none;cursor:pointer;outline:none}
+#severity:focus{border-color:var(--red)} #severity option{background:#1a2844}
+.loc-box{font-size:11px;color:var(--txt2);padding:7px 10px;background:rgba(255,255,255,.03);border-radius:6px;margin-top:8px}
+
+/* BUTTON */
+#btn-emergency{width:100%;padding:13px;margin-top:10px;background:linear-gradient(135deg,#ff2d55,#c0002f);border:none;border-radius:10px;color:#fff;font-family:var(--f1);font-size:16px;font-weight:700;letter-spacing:2px;text-transform:uppercase;cursor:pointer;box-shadow:0 4px 18px rgba(255,45,85,.4);transition:all .2s;position:relative;overflow:hidden}
+#btn-emergency:hover{transform:translateY(-2px);box-shadow:0 6px 28px rgba(255,45,85,.7)}
+#btn-emergency:disabled{background:linear-gradient(135deg,#555,#333);cursor:not-allowed;transform:none;box-shadow:none}
+.spin{display:inline-block;width:13px;height:13px;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:sp .7s linear infinite;vertical-align:middle;margin-right:6px}
+@keyframes sp{to{transform:rotate(360deg)}}
+
+/* DISPATCH CARD */
+#dispatch-card{border:1px solid var(--green);border-radius:11px;padding:13px;background:rgba(48,209,88,.05);animation:slideIn .4s ease}
+@keyframes slideIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+#dispatch-card.high{border-color:var(--red);background:rgba(255,45,85,.06)}
+#dispatch-card.medium{border-color:var(--orange);background:rgba(255,107,53,.06)}
+.d-title{font-family:var(--f1);font-size:13px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--green);margin-bottom:10px}
+#dispatch-card.high .d-title{color:var(--red)}
+#dispatch-card.medium .d-title{color:var(--orange)}
+.d-row{display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid var(--border);font-size:12px}
+.d-row:last-of-type{border:none}
+.d-k{color:var(--txt2)}.d-v{font-family:var(--f2);font-weight:600}
+
+/* GPS TRACKING PANEL */
+#gps-panel{border:1px solid var(--cyan);border-radius:9px;padding:11px;background:rgba(50,173,230,.05);margin-top:10px}
+.gps-title{font-family:var(--f1);font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--cyan);margin-bottom:8px;display:flex;align-items:center;gap:6px}
+.gps-coords{font-family:var(--f2);font-size:11px;color:var(--txt2);margin-bottom:6px}
+.gps-coords span{color:var(--cyan)}
+.progress-wrap{margin-top:6px}
+.progress-lbl{display:flex;justify-content:space-between;font-size:10px;color:var(--txt2);margin-bottom:4px}
+.progress-bar{width:100%;height:6px;background:rgba(255,255,255,.08);border-radius:3px;overflow:hidden}
+.progress-fill{height:100%;background:linear-gradient(90deg,var(--cyan),var(--blue));border-radius:3px;transition:width .5s ease}
+.gps-update{font-family:var(--f2);font-size:9px;color:var(--txt3);margin-top:5px;text-align:right}
+
+/* ETA */
+#eta-box{text-align:center;padding:12px;background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:9px;margin-top:10px}
+#eta-num{font-family:var(--f1);font-size:44px;font-weight:700;color:var(--yellow);text-shadow:0 0 26px rgba(255,214,10,.55);line-height:1}
+.eta-lbl{font-size:10px;letter-spacing:2px;color:var(--txt2);text-transform:uppercase;margin-top:3px}
+.eta-bar{width:100%;height:4px;background:rgba(255,255,255,.08);border-radius:2px;margin-top:9px;overflow:hidden}
+.eta-fill{height:100%;background:linear-gradient(90deg,var(--yellow),var(--orange));border-radius:2px;transition:width 1s linear}
+
+/* AMBULANCE LIST */
+.amb-list{display:flex;flex-direction:column;gap:6px;max-height:255px;overflow-y:auto}
+.amb-item{display:flex;align-items:center;gap:9px;padding:9px 10px;background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:8px;transition:all .3s}
+.amb-item.assigned{border-color:var(--green);background:rgba(48,209,88,.08)}
+.amb-item.moving{border-color:var(--cyan);background:rgba(50,173,230,.06);animation:pulse-item 2s ease infinite}
+@keyframes pulse-item{0%,100%{border-color:rgba(50,173,230,.4)}50%{border-color:var(--cyan)}}
+.amb-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.amb-dot.available{background:var(--green);box-shadow:0 0 5px var(--green)}
+.amb-dot.busy{background:var(--red);animation:blink 1s infinite}
+.amb-dot.moving{background:var(--cyan);animation:blink .6s infinite}
+.amb-dot.arrived{background:var(--purple)}
+.amb-info{flex:1}
+.amb-name{font-size:12px;font-weight:600;font-family:var(--f1)}
+.amb-hosp{font-size:10px;color:var(--txt2)}
+.amb-badge{font-family:var(--f2);font-size:9px;padding:2px 6px;border-radius:4px;background:rgba(255,255,255,.07);color:var(--txt2)}
+.amb-badge.moving{background:rgba(50,173,230,.2);color:var(--cyan)}
+.amb-badge.arrived{background:rgba(191,90,242,.2);color:var(--purple)}
+
+/* RISK */
+.risk-summary{display:flex;gap:7px;margin-bottom:10px}
+.rsc{flex:1;text-align:center;padding:8px;border-radius:8px;font-size:10px;letter-spacing:1px}
+.rsc.h{background:rgba(255,45,85,.13);color:var(--red)}
+.rsc.m{background:rgba(255,214,10,.09);color:var(--yellow)}
+.rsc.l{background:rgba(48,209,88,.09);color:var(--green)}
+.rsc-n{font-family:var(--f1);font-size:22px;font-weight:700}
+.risk-list{display:flex;flex-direction:column;gap:5px;max-height:185px;overflow-y:auto}
+.risk-item{display:flex;align-items:center;gap:7px;padding:6px 8px;border-radius:6px;font-size:11px}
+.risk-item.high{background:rgba(255,45,85,.09);border-left:3px solid var(--red)}
+.risk-item.medium{background:rgba(255,214,10,.07);border-left:3px solid var(--yellow)}
+.risk-item.low{background:rgba(48,209,88,.07);border-left:3px solid var(--green)}
+.rbadge{font-family:var(--f2);font-size:9px;font-weight:700;padding:2px 5px;border-radius:3px;flex-shrink:0}
+.rbadge.high{background:var(--red);color:#fff}.rbadge.medium{background:var(--yellow);color:#000}.rbadge.low{background:var(--green);color:#000}
+.sec-lbl{font-family:var(--f2);font-size:9px;letter-spacing:2px;color:var(--txt3);text-transform:uppercase;padding:3px 0;border-bottom:1px solid var(--border);margin-bottom:6px}
+
+/* LOG */
+.log-list{display:flex;flex-direction:column;gap:4px;max-height:160px;overflow-y:auto}
+.log-entry{display:flex;gap:7px;font-size:10px;padding:5px 7px;background:rgba(255,255,255,.02);border-radius:5px;animation:fadeIn .3s ease}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+.log-t{font-family:var(--f2);color:var(--txt3);flex-shrink:0}
+.log-m{color:var(--txt2)}
+.log-entry.emergency .log-m{color:var(--red)}
+.log-entry.success   .log-m{color:var(--green)}
+.log-entry.info      .log-m{color:var(--cyan)}
+.log-entry.gps       .log-m{color:var(--purple)}
+.log-entry.api       .log-m{color:#a78bfa}
+
+/* MAP */
+#map-wrap{position:relative;overflow:hidden}
+#map{width:100%;height:100%;background:var(--bg);filter:invert(1) hue-rotate(200deg) brightness(0.72) contrast(1.1) saturate(0.8)}
+.map-controls{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);display:flex;gap:7px;z-index:1000}
+.map-btn{padding:7px 14px;border-radius:18px;border:1px solid var(--border);background:rgba(9,16,31,.92);color:var(--txt);font-family:var(--f3);font-size:11px;cursor:pointer;backdrop-filter:blur(8px);transition:all .18s;white-space:nowrap}
+.map-btn:hover{border-color:var(--blue);color:var(--blue)}
+.map-btn.on{background:rgba(10,132,255,.25);border-color:var(--blue);color:var(--blue)}
+/* GPS pulse ring on assigned ambulance */
+.gps-pulse{animation:gps-ring 1.5s ease-out infinite}
+@keyframes gps-ring{0%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(3)}}
+
+/* NEARBY PANEL */
+.nearby-item{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:rgba(255,255,255,.03);margin-bottom:6px;transition:all .2s}
+.nearby-item.nearest{border-color:var(--green);background:rgba(48,209,88,.08);box-shadow:0 0 10px rgba(48,209,88,.15)}
+.nearby-rank{font-family:var(--f1);font-size:18px;font-weight:700;width:22px;text-align:center;flex-shrink:0}
+.nearby-info{flex:1;min-width:0}
+.nearby-name{font-size:12px;font-weight:600;font-family:var(--f1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nearby-hosp{font-size:10px;color:var(--txt2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nearby-phone{font-size:9px;font-family:var(--f2);margin-top:2px}
+.nearby-right{text-align:right;flex-shrink:0}
+.nearby-dist{font-family:var(--f1);font-size:15px;font-weight:700;line-height:1}
+.nearby-eta{font-size:9px;color:var(--txt2);letter-spacing:.5px;margin-top:1px}
+.nearby-badge{font-family:var(--f2);font-size:8px;padding:1px 5px;border-radius:3px;margin-top:3px;display:inline-block}
+.nearby-badge.available{background:rgba(48,209,88,.2);color:var(--green)}
+.nearby-badge.busy{background:rgba(255,107,53,.2);color:var(--orange)}
+
+.alert{padding:9px 12px;border-radius:7px;font-size:12px;display:flex;gap:7px;margin-top:10px;align-items:flex-start}
+.alert.err{background:rgba(255,45,85,.1);border:1px solid rgba(255,45,85,.35);color:#ff6680}
+
+/* Leaflet popup */
+.leaflet-popup-content-wrapper{background:#1a2844!important;border:1px solid rgba(255,255,255,.1)!important;border-radius:8px!important;box-shadow:0 4px 20px rgba(0,0,0,.7)!important}
+.leaflet-popup-content{color:#e2e8f0!important;font-family:'Exo 2',sans-serif!important;margin:10px 14px!important}
+.leaflet-popup-tip{background:#1a2844!important}
+.leaflet-popup-close-button{color:#7c8db0!important}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- HEADER -->
+  <div id="header">
+    <div class="logo">
+      <div class="logo-icon">🚑</div>
+      <div class="logo-text">Ambulance<span>Connect</span> AI</div>
+    </div>
+    <div class="header-mid">
+      <div class="hstatus">
+        <div class="dot-live on" id="status-dot"></div>
+        <span id="status-txt" style="color:var(--green);font-family:var(--f2);font-size:11px">CONNECTED</span>
+      </div>
+      <div class="gps-badge" id="gps-badge">
+        📡 GPS SIMULATION
+      </div>
+    </div>
+    <div id="clock">--:--:--</div>
+  </div>
+
+  <div id="main">
+
+    <!-- LEFT SIDEBAR -->
+    <div id="left">
+
+      <!-- Stats -->
+      <div class="card">
+        <div class="card-hd"><span class="card-title">Fleet Status</span><span>📊</span></div>
+        <div id="api-tag" class="api-tag ok">
+          <div class="api-dot" style="width:6px;height:6px;border-radius:50%;background:var(--green);animation:blink 1.4s ease infinite"></div>
+          <span id="api-tag-txt">Connecting...</span>
+        </div>
+        <div class="stats">
+          <div class="stat"><div class="stat-n c-blue"   id="s-total">—</div><div class="stat-l">Total</div></div>
+          <div class="stat"><div class="stat-n c-green"  id="s-avail">—</div><div class="stat-l">Available</div></div>
+          <div class="stat"><div class="stat-n c-orange" id="s-busy" >—</div><div class="stat-l">Dispatched</div></div>
+          <div class="stat"><div class="stat-n c-cyan"   id="s-moving">0</div><div class="stat-l">Moving🛰️</div></div>
+        </div>
+      </div>
+
+      <!-- Dispatch Form -->
+      <div class="card">
+        <div class="card-hd"><span class="card-title">Emergency Dispatch</span><span>🆘</span></div>
+        <label class="form-lbl">Severity Level</label>
+        <select id="severity">
+          <option value="low">🟢 Low — Minor Injury</option>
+          <option value="medium" selected>🟡 Medium — Serious Injury</option>
+          <option value="high">🔴 High — Critical / Life Threatening</option>
+        </select>
+        <div class="loc-box" id="loc-display">📍 Detecting location...</div>
+        <button id="btn-emergency" onclick="handleEmergency()">🚨 Emergency Call</button>
+        <div id="err-box" style="display:none" class="alert err">
+          <span>⚠️</span><span id="err-msg"></span>
+        </div>
+      </div>
+
+      <!-- Dispatch Result -->
+      <div id="dispatch-card" style="display:none">
+        <div class="d-title">🚑 Ambulance Dispatched</div>
+        <div class="d-row"><span class="d-k">Unit</span>        <span class="d-v c-cyan"   id="r-name"></span></div>
+        <div class="d-row"><span class="d-k">Dispatch ID</span> <span class="d-v" id="r-id" style="font-size:10px"></span></div>
+        <div class="d-row"><span class="d-k">Distance</span>    <span class="d-v" id="r-dist"></span></div>
+        <div class="d-row"><span class="d-k">Hospital</span>    <span class="d-v" id="r-hosp" style="font-size:10px;color:var(--txt2)"></span></div>
+        <div class="d-row"><span class="d-k">Driver</span>      <span class="d-v" id="r-driver"></span></div>
+        <div class="d-row">
+          <span class="d-k">📞 Driver Phone</span>
+          <a id="r-phone" href="tel:" style="font-family:var(--f2);font-size:12px;font-weight:600;color:var(--green);text-decoration:none;display:flex;align-items:center;gap:6px">
+            —
+          </a>
+        </div>
+        <div style="margin:6px 0">
+          <button id="btn-call" onclick="callDriver()"
+            style="width:100%;padding:8px;background:linear-gradient(135deg,#30d158,#1a7a35);border:none;border-radius:8px;color:#fff;font-family:var(--f1);font-size:13px;font-weight:700;letter-spacing:1.5px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;transition:all .2s">
+            📞 CALL DRIVER NOW
+          </button>
+        </div>
+        <div class="d-row"><span class="d-k">Risk Zone</span>   <span class="d-v" id="r-risk"></span></div>
+
+        <!-- ETA Countdown -->
+        <div id="eta-box">
+          <div style="font-size:10px;letter-spacing:2px;color:var(--txt2);margin-bottom:6px;text-transform:uppercase">Estimated Arrival</div>
+          <div id="eta-num">--:--</div>
+          <div class="eta-lbl" id="eta-lbl">Calculating...</div>
+          <div class="eta-bar"><div class="eta-fill" id="eta-fill" style="width:0%"></div></div>
+        </div>
+
+        <!-- GPS Tracking Panel (shows LIVE position) -->
+        <div id="gps-panel">
+          <div class="gps-title">
+            <span class="dot-live gps"></span>
+            LIVE GPS TRACKING
+          </div>
+          <div class="gps-coords">
+            Lat: <span id="gps-lat">—</span> &nbsp;|&nbsp; Lng: <span id="gps-lng">—</span>
+          </div>
+          <div class="progress-wrap">
+            <div class="progress-lbl">
+              <span>En Route</span>
+              <span id="gps-pct">0%</span>
+            </div>
+            <div class="progress-bar">
+              <div class="progress-fill" id="gps-progress" style="width:0%"></div>
+            </div>
+          </div>
+          <div class="gps-update" id="gps-update">Waiting for GPS data...</div>
+        </div>
+
+        <div id="r-risk-msg" style="font-size:11px;color:var(--txt2);margin-top:8px;text-align:center"></div>
+      </div>
+
+    </div>
+
+    <!-- MAP -->
+    <div id="map-wrap">
+      <div id="map"></div>
+      <div class="map-controls">
+        <button class="map-btn on" id="btn-heat" onclick="toggleHeatmap()">🔥 Heatmap ON</button>
+        <button class="map-btn" onclick="recenter()">📍 Re-center</button>
+        <button class="map-btn" onclick="resetFleet()">🔄 Reset Fleet</button>
+      </div>
+    </div>
+
+    <!-- RIGHT SIDEBAR -->
+    <div id="right">
+
+      <!-- Risk Zones -->
+      <div class="card">
+        <div class="card-hd"><span class="card-title">Accident Risk Zones</span><span>⚠️</span></div>
+        <div class="risk-summary">
+          <div class="rsc h"><div class="rsc-n" id="r-high">—</div>HIGH</div>
+          <div class="rsc m"><div class="rsc-n" id="r-med" >—</div>MED</div>
+          <div class="rsc l"><div class="rsc-n" id="r-low" >—</div>LOW</div>
+        </div>
+        <div class="sec-lbl">Top Risk Locations</div>
+        <div class="risk-list" id="risk-list"><div style="color:var(--txt3);font-size:11px;padding:6px">Loading...</div></div>
+      </div>
+
+      <!-- Nearby Ambulances Panel — NEW -->
+      <div class="card" id="nearby-card">
+        <div class="card-hd">
+          <span class="card-title">📍 Near You</span>
+          <span id="nearby-subtitle" style="font-family:var(--f2);font-size:9px;color:var(--txt3)">detecting...</span>
+        </div>
+        <div id="nearby-list">
+          <div style="color:var(--txt3);font-size:11px;padding:6px">Waiting for your location...</div>
+        </div>
+      </div>
+
+      <!-- Fleet List -->
+      <div class="card">
+        <div class="card-hd"><span class="card-title">Ambulance Fleet</span><span>🚑</span></div>
+        <div class="amb-list" id="amb-list"><div style="color:var(--txt3);font-size:11px;padding:6px">Loading...</div></div>
+      </div>
+
+      <!-- Log -->
+      <div class="card">
+        <div class="card-hd"><span class="card-title">Activity Log</span><span>📋</span></div>
+        <div class="log-list" id="log-list">
+          <div style="color:var(--txt3);font-size:11px;padding:6px">Initialising...</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+<script>
+/* ═══════════════════════════════════════════════════════
+   CONFIG
+═══════════════════════════════════════════════════════ */
+// Fix: Handle when opened as file:// vs http://localhost:5000
+const getApiBase = () => {
+  const origin = window.location.origin;
+  // If origin is null/undefined (opened as file), default to localhost:5000
+  if (!origin || origin === 'null' || origin === 'file://') {
+    return 'http://localhost:5000';
+  }
+  return origin;
+};
+const API = getApiBase() + '/api';
+const GPS_INTERVAL = 2000; // poll backend every 2 seconds for live positions
+
+/* ═══════════════════════════════════════════════════════
+   STATE
+═══════════════════════════════════════════════════════ */
+let fleet               = [];   // ← was MISSING — caused all ambulance bugs
+let zones               = [];
+let map, heatLayer, routeLine, userMarker;
+let ambMarkers          = {};
+let userLoc             = null;
+let assignedId          = null;
+let assignedDriverPhone = '';
+let heatVisible         = true;
+let activeEmerg         = 0;
+let etaTimer            = null;
+let etaMax = 0, etaNow  = 0;
+let gpsPoller           = null;
+let movingCount         = 0;
+
+function callDriver() {
+  if (!assignedDriverPhone) return;
+  window.location.href = 'tel:' + assignedDriverPhone;
+  addLog('info', `📞 Calling driver at ${assignedDriverPhone}`);
+}
+
+/* ═══════════════════════════════════════════════════════
+   CLOCK
+═══════════════════════════════════════════════════════ */
+setInterval(() => {
+  document.getElementById('clock').textContent =
+    new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+},1000);
+
+/* ═══════════════════════════════════════════════════════
+   MAP INIT
+═══════════════════════════════════════════════════════ */
+window.addEventListener('load', async () => {
+  map = L.map('map',{zoomControl:true}).setView([17.3850,78.4867],12);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+    attribution:'© <a href="https://openstreetmap.org/copyright">OpenStreetMap</a>',
+    maxZoom:19
+  }).addTo(map);
+
+  addLog('success','🗺️ Map loaded — OpenStreetMap (free, no API key)');
+
+  // ── CRITICAL FIX: get user location FIRST, then load ambulances ──
+  // This ensures ambulances are placed near user on very first load
+  addLog('info', '📍 Getting your location first...');
+  await getUserLocPromise();  // wait for GPS before loading fleet
+
+  await loadAmbulances();
+  await loadZones();
+
+  // Start polling live GPS positions from backend
+  startGPSPolling();
+});
+
+/* ═══════════════════════════════════════════════════════
+   GPS POLLING — calls GET /api/live-locations every 2s
+   Updates each ambulance marker position in real time
+═══════════════════════════════════════════════════════ */
+function startGPSPolling() {
+  gpsPoller = setInterval(async () => {
+    try {
+      const res  = await fetch(`${API}/live-locations`);
+      const data = await res.json();
+      if (!data.success) return;
+
+      movingCount = 0;
+      data.locations.forEach(loc => {
+        // Update in-memory fleet position
+        const a = fleet.find(f => f.id === loc.id);
+        if (a) {
+          a.lat    = loc.lat;
+          a.lng    = loc.lng;
+          a.status = loc.status;
+        }
+
+        // Smoothly move the marker on the map
+        if (ambMarkers[loc.id]) {
+          ambMarkers[loc.id].setLatLng([loc.lat, loc.lng]);
+          // Update icon to show moving state
+          const isAssigned = loc.id === assignedId;
+          const isMoving   = loc.moving;
+          const color = isAssigned && isMoving ? '#32ade6'
+                      : isAssigned             ? '#30d158'
+                      : loc.status==='available' ? '#0a84ff'
+                      : loc.status==='arrived'   ? '#bf5af2'
+                      : '#ff6b35';
+          const size  = isAssigned ? 50 : 40;
+          ambMarkers[loc.id].setIcon(makeIcon(color,'🚑',size));
+          ambMarkers[loc.id].setPopupContent(popupHTML(loc, isMoving));
+        }
+
+        if (loc.moving) movingCount++;
+
+        // Update GPS panel if this is the assigned ambulance
+        if (loc.id === assignedId) {
+          document.getElementById('gps-lat').textContent      = loc.lat.toFixed(5);
+          document.getElementById('gps-lng').textContent      = loc.lng.toFixed(5);
+          document.getElementById('gps-pct').textContent      = loc.progress + '%';
+          document.getElementById('gps-progress').style.width = loc.progress + '%';
+          document.getElementById('gps-update').textContent   =
+            `Last update: ${new Date().toLocaleTimeString('en-IN')} | Moving: ${loc.moving?'YES':'NO'}`;
+
+          if (loc.status === 'arrived' && loc.progress >= 100) {
+            document.getElementById('gps-update').textContent = '✅ Ambulance has ARRIVED';
+            document.getElementById('gps-update').style.color = 'var(--green)';
+          }
+        }
+      });
+
+      // Update moving count in stats
+      document.getElementById('s-moving').textContent = movingCount;
+      if (movingCount > 0) {
+        document.getElementById('gps-badge').classList.add('active');
+        document.getElementById('gps-badge').textContent = `📡 GPS LIVE (${movingCount} moving)`;
+      } else {
+        document.getElementById('gps-badge').classList.remove('active');
+        document.getElementById('gps-badge').textContent = '📡 GPS SIMULATION';
+      }
+
+      renderStats();
+      renderAmbList();
+      renderNearbyPanel(); // refresh distances live as ambulances move
+
+    } catch(e) {
+      // silent fail — backend might be briefly busy
+    }
+  }, GPS_INTERVAL);
+}
+
+/* ═══════════════════════════════════════════════════════
+   API CALLS
+═══════════════════════════════════════════════════════ */
+async function apiFetch(url, opts) {
+  const res = await fetch(url, opts);
+  if (!res.ok) throw new Error('HTTP '+res.status);
+  return res.json();
+}
+
+async function loadAmbulances() {
+  try {
+    const data = await apiFetch(`${API}/ambulances`);
+    fleet = data.ambulances;
+    setConnected(true, `${data.total} units loaded from backend`);
+    addLog('api',`✓ GET /api/ambulances — ${data.total} ambulances`);
+    renderStats(); renderAmbList(); renderNearbyPanel();
+    fleet.forEach(addAmbMarker);
+  } catch(e) {
+    setConnected(false);
+    addLog('emergency','✗ Backend offline — using demo data');
+    useDemoFleet();
+  }
+}
+
+async function loadZones() {
+  try {
+    const data = await apiFetch(`${API}/accident-zones`);
+    zones = data.zones;
+    addLog('api',`✓ GET /api/accident-zones — ${data.zones.length} zones`);
+    renderZones(); buildHeatmap();
+  } catch(e) {
+    addLog('emergency','✗ Accident zones fallback to demo data');
+    useDemoZones();
+  }
+}
+
+/* ═══════════════════════════════════════════════════════
+   DEMO FALLBACKS
+═══════════════════════════════════════════════════════ */
+function useDemoFleet() {
+  // Use user's real location if available, else Hyderabad
+  const c = userLoc || { lat: 17.3850, lng: 78.4867 };
+  const spread = [
+    {dLat:.0045,dLng:.0030},{dLat:-.0060,dLng:.0050},{dLat:.0090,dLng:-.0070},
+    {dLat:-.0110,dLng:-.0080},{dLat:.0200,dLng:.0150},{dLat:-.0250,dLng:.0200},
+    {dLat:.0300,dLng:-.0250},{dLat:-.0350,dLng:-.0300},
+  ];
+  const names = ['Apollo Hospital','KIMS Hospital','Care Hospital','Yashoda Hospital',
+    'Nizams Institute','Citizens Hospital','Global Hospital','Rainbow Hospital'];
+  const drivers = ['Ravi Kumar','Suresh Reddy','Mahesh Babu','Prasad Rao',
+    'Venkat Swamy','Ramesh Nair','Ajay Singh','Deepak Verma'];
+  const phones = ['+91-9876543210','+91-9876543211','+91-9876543212','+91-9876543213',
+    '+91-9876543214','+91-9876543215','+91-9876543216','+91-9876543217'];
+  const units = ['Unit Alpha','Unit Beta','Unit Gamma','Unit Delta',
+    'Unit Echo','Unit Foxtrot','Unit Golf','Unit Hotel'];
+
+  fleet = spread.map((s, i) => ({
+    id:       `AMB-00${i+1}`,
+    name:     units[i],
+    lat:      c.lat + s.dLat,
+    lng:      c.lng + s.dLng,
+    status:   i === 4 || i === 7 ? 'busy' : 'available',
+    hospital: names[i],
+    driver:   drivers[i],
+    phone:    phones[i],
+  }));
+  renderStats(); renderAmbList(); renderNearbyPanel();
+  fleet.forEach(addAmbMarker);
+}
+
+function useDemoZones() {
+  const c = userLoc || { lat: 17.3850, lng: 78.4867 };
+  const zoneOffsets = [
+    {dLat:.008,dLng:.006,score:92,risk:'HIGH',name:'Junction A'},
+    {dLat:-.010,dLng:.008,score:91,risk:'HIGH',name:'Highway Crossing'},
+    {dLat:.015,dLng:-.012,score:90,risk:'HIGH',name:'Bus Terminal'},
+    {dLat:-.018,dLng:-.010,score:87,risk:'HIGH',name:'Flyover'},
+    {dLat:.022,dLng:.018,score:76,risk:'MEDIUM',name:'Market Circle'},
+    {dLat:-.025,dLng:.020,score:72,risk:'MEDIUM',name:'School Zone'},
+    {dLat:.030,dLng:-.022,score:62,risk:'MEDIUM',name:'Stadium Road'},
+    {dLat:-.032,dLng:-.025,score:45,risk:'LOW',name:'Ring Road'},
+  ];
+  zones = zoneOffsets.map((z, i) => ({
+    id: i+1, lat: c.lat+z.dLat, lng: c.lng+z.dLng,
+    weight: z.score/100, score: z.score, risk: z.risk, zone: z.name,
+  }));
+  renderZones(); buildHeatmap();
+}
+
+/* ═══════════════════════════════════════════════════════
+   MAP HELPERS
+═══════════════════════════════════════════════════════ */
+function makeIcon(color, emoji, size) {
+  size = size||40;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
+    <circle cx="${size/2}" cy="${size/2}" r="${size/2-2}" fill="${color}" opacity=".93" stroke="white" stroke-width="2.5"/>
+    <text x="50%" y="56%" dominant-baseline="middle" text-anchor="middle" font-size="${Math.round(size*.42)}">${emoji}</text>
+  </svg>`;
+  return L.icon({iconUrl:'data:image/svg+xml,'+encodeURIComponent(svg),iconSize:[size,size],iconAnchor:[size/2,size/2],popupAnchor:[0,-size/2]});
+}
+
+function popupHTML(a, isMoving) {
+  const isAssigned = a.id === assignedId;
+  const color      = a.status==='available'?'#30d158':a.status==='arrived'?'#bf5af2':'#ff6b35';
+  const phone      = a.phone || '';
+  return `<div style="min-width:175px;line-height:1.8">
+    <b style="font-size:14px">🚑 ${a.name}</b><br/>
+    <span style="color:${color};font-weight:600">● ${(a.status||'unknown').toUpperCase()}</span><br/>
+    ${a.hospital ? `<span style="color:#aaa">🏥 ${a.hospital}</span><br/>` : ''}
+    ${a.driver   ? `<span style="color:#aaa">👤 ${a.driver}</span><br/>` : ''}
+    ${phone      ? `<a href="tel:${phone}" style="color:#30d158;font-weight:600;text-decoration:none">📞 ${phone}</a><br/>` : ''}
+    ${isMoving   ? `<span style="color:#32ade6;font-size:11px">📡 ${a.lat?.toFixed(4)}, ${a.lng?.toFixed(4)}</span><br/>` : ''}
+    ${isAssigned ? '<b style="color:#30d158">✅ ASSIGNED TO YOU</b>' : ''}
+  </div>`;
+}
+
+function addAmbMarker(a) {
+  if (!map) return;
+  const isAssigned = a.id===assignedId;
+  const color = isAssigned?'#30d158':a.status==='available'?'#0a84ff':a.status==='arrived'?'#bf5af2':'#ff6b35';
+  const size  = isAssigned ? 50 : 40;
+  const icon  = makeIcon(color,'🚑',size);
+  if (ambMarkers[a.id]) {
+    ambMarkers[a.id].setLatLng([a.lat,a.lng]);
+    ambMarkers[a.id].setIcon(icon);
+    ambMarkers[a.id].setPopupContent(popupHTML(a,false));
+  } else {
+    const m = L.marker([a.lat,a.lng],{icon,zIndexOffset:isAssigned?200:0}).addTo(map);
+    m.bindPopup(popupHTML(a,false));
+    ambMarkers[a.id] = m;
+  }
+}
+
+function buildHeatmap() {
+  if (heatLayer) map.removeLayer(heatLayer);
+  const pts = zones.map(z=>[z.lat,z.lng,z.weight]);
+  heatLayer = L.heatLayer(pts,{
+    radius:38,blur:26,maxZoom:14,max:1.0,
+    gradient:{0:'rgba(0,255,0,0)',.3:'rgba(0,255,120,.5)',.6:'rgba(255,214,10,.7)',.8:'rgba(255,107,53,.85)',1:'rgba(255,45,85,1)'}
+  }).addTo(map);
+}
+
+function toggleHeatmap() {
+  heatVisible=!heatVisible;
+  if(heatLayer){ heatVisible?heatLayer.addTo(map):map.removeLayer(heatLayer); }
+  const b=document.getElementById('btn-heat');
+  b.textContent=`🔥 Heatmap ${heatVisible?'ON':'OFF'}`;
+  b.className='map-btn'+(heatVisible?' on':'');
+}
+
+/* ═══════════════════════════════════════════════════════
+   USER LOCATION
+═══════════════════════════════════════════════════════ */
+// Returns a promise — resolves after location is obtained AND backend is updated
+function getUserLocPromise() {
+  return new Promise(resolve => {
+    if (!navigator.geolocation) {
+      setUserLoc(17.3850, 78.4867, true).then(resolve);
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      p  => setUserLoc(p.coords.latitude, p.coords.longitude, false).then(resolve),
+      () => setUserLoc(17.3850, 78.4867, true).then(resolve),
+      { timeout: 5000 }
+    );
+  });
+}
+
+function getUserLoc() {
+  getUserLocPromise(); // fire and forget for re-center button
+}
+
+async function setUserLoc(lat, lng, isDefault) {
+  userLoc = {lat, lng};
+  document.getElementById('loc-display').textContent =
+    `📍 ${lat.toFixed(4)}, ${lng.toFixed(4)}${isDefault?' (Hyderabad default)':''}`;
+
+  // Tell backend to reposition fleet around user — only if real location
+  if (!isDefault) {
+    try {
+      const res  = await fetch(`${API}/set-location`, {
+        method:  'POST',
+        headers: {'Content-Type':'application/json'},
+        body:    JSON.stringify({ lat, lng }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        fleet = data.ambulances;
+        if (data.zones) { zones = data.zones; renderZones(); buildHeatmap(); }
+        addLog('success', `📍 Fleet repositioned around YOUR location!`);
+        addLog('info',    `Nearest ambulance is ~0.5 km away`);
+        renderStats(); renderAmbList(); renderNearbyPanel();
+        Object.values(ambMarkers).forEach(m => map.removeLayer(m));
+        ambMarkers = {};
+        fleet.forEach(addAmbMarker);
+      }
+    } catch(e) {
+      addLog('info', 'Backend offline — will use demo positions');
+    }
+  }
+
+  if (!map) return;
+  const icon = makeIcon('#0a84ff','📍',44);
+  if (userMarker) {
+    userMarker.setLatLng([lat, lng]);
+  } else {
+    userMarker = L.marker([lat,lng],{icon,zIndexOffset:300}).addTo(map);
+    userMarker.bindPopup('<b>📍 Your Location</b>');
+  }
+  map.setView([lat, lng], isDefault ? 12 : 14);
+  if (!isDefault) addLog('info', `📍 GPS: ${lat.toFixed(4)}, ${lng.toFixed(4)}`);
+}
+function recenter(){ getUserLoc(); if(map&&userLoc) map.setView([userLoc.lat,userLoc.lng],13); }
+
+/* ═══════════════════════════════════════════════════════
+   ROUTE DRAWING
+═══════════════════════════════════════════════════════ */
+async function drawRoute(amb, dest) {
+  if(routeLine){ map.removeLayer(routeLine); routeLine=null; }
+  try {
+    const url=`https://router.project-osrm.org/route/v1/driving/${amb.lng},${amb.lat};${dest.lng},${dest.lat}?overview=full&geometries=geojson`;
+    const data=(await fetch(url)).then(r=>r.json());
+    const d=await data;
+    if(d.code==='Ok'){
+      const coords=d.routes[0].geometry.coordinates.map(([ln,la])=>[la,ln]);
+      routeLine=L.polyline(coords,{color:'#ff2d55',weight:5,opacity:.9}).addTo(map);
+      map.fitBounds(routeLine.getBounds(),{padding:[50,50]});
+      addLog('info','🗺️ Route drawn via OSRM');
+      return;
+    }
+  } catch(e){}
+  routeLine=L.polyline([[amb.lat,amb.lng],[dest.lat,dest.lng]],{color:'#ff2d55',weight:4,opacity:.85,dashArray:'10 7'}).addTo(map);
+  map.fitBounds(routeLine.getBounds(),{padding:[50,50]});
+}
+
+/* ═══════════════════════════════════════════════════════
+   ETA COUNTDOWN
+═══════════════════════════════════════════════════════ */
+function startETA(minutes) {
+  clearInterval(etaTimer);
+  etaMax=minutes*10; etaNow=etaMax; updateETA();
+  etaTimer=setInterval(()=>{
+    etaNow--;
+    if(etaNow<=0){ clearInterval(etaTimer); etaNow=0; document.getElementById('eta-num').textContent='🚑 ARRIVED'; document.getElementById('eta-fill').style.width='100%'; return; }
+    updateETA();
+  },1000);
+}
+function updateETA() {
+  const m=Math.floor(etaNow/10), s=(etaNow%10)*6;
+  document.getElementById('eta-num').textContent=`${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+  document.getElementById('eta-fill').style.width=(etaMax>0?((etaMax-etaNow)/etaMax)*100:0)+'%';
+}
+
+/* ═══════════════════════════════════════════════════════
+   EMERGENCY DISPATCH — calls POST /api/dispatch
+   Backend starts GPS simulation automatically
+═══════════════════════════════════════════════════════ */
+async function handleEmergency() {
+  if(!userLoc){ showErr('📍 Location not detected. Allow location access.'); return; }
+
+  const sev=document.getElementById('severity').value;
+  const btn=document.getElementById('btn-emergency');
+  btn.disabled=true; btn.innerHTML='<span class="spin"></span>Dispatching...';
+  hideErr();
+  addLog('emergency',`🆘 EMERGENCY — Severity: ${sev.toUpperCase()}`);
+
+  let result;
+  try {
+    addLog('api',`→ POST /api/dispatch`);
+    result = await apiFetch(`${API}/dispatch`,{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({userLat:userLoc.lat,userLng:userLoc.lng,severity:sev,trafficDensity:Math.floor(Math.random()*40)+50})
+    });
+    addLog('api',`✓ ${result.ambulance.name} dispatched — ETA: ${result.adjustedETA} min`);
+    addLog('gps',`🛰️ GPS simulation started for ${result.ambulance.name}`);
+  } catch(e) {
+    addLog('emergency','✗ Backend offline — local dispatch');
+    result = localDispatch(sev);
+  }
+
+  assignedId=result.ambulance.id;
+  activeEmerg++;
+
+  // Update fleet state
+  const local=fleet.find(a=>a.id===result.ambulance.id);
+  if(local) local.status='busy';
+
+  renderStats(); renderAmbList(); fleet.forEach(addAmbMarker);
+  drawRoute(result.ambulance, userLoc);
+
+  // Show dispatch card
+  const card=document.getElementById('dispatch-card');
+  card.style.display='block'; card.className=sev;
+  document.getElementById('r-name'  ).textContent=result.ambulance.name;
+  document.getElementById('r-id'    ).textContent=result.dispatchId;
+  document.getElementById('r-dist'  ).textContent=result.distance+' km';
+  document.getElementById('r-hosp'  ).textContent=result.ambulance.hospital;
+  document.getElementById('r-driver').textContent=result.ambulance.driver;
+
+  // Phone number — populate and enable call button
+  const phone = result.ambulance.phone || '+91-9876543210';
+  assignedDriverPhone = phone;
+  document.getElementById('r-phone').textContent = phone;
+  document.getElementById('r-phone').href = 'tel:' + phone;
+  rEl.textContent=result.riskAnalysis.level;
+  rEl.style.color=result.riskAnalysis.level==='HIGH'?'var(--red)':result.riskAnalysis.level==='MEDIUM'?'var(--yellow)':'var(--green)';
+  document.getElementById('r-risk-msg').textContent=result.riskAnalysis.message;
+  document.getElementById('eta-lbl').innerHTML=`${result.adjustedETA} min ETA${sev!=='low'?` <span style="color:var(--red)">(${sev==='high'?'−30%':'−15%'} priority)</span>`:''}`;
+
+  // Init GPS panel
+  document.getElementById('gps-lat').textContent=result.ambulance.lat.toFixed(5);
+  document.getElementById('gps-lng').textContent=result.ambulance.lng.toFixed(5);
+  document.getElementById('gps-update').style.color='var(--cyan)';
+
+  startETA(result.adjustedETA);
+  addLog('success',`✅ ${result.ambulance.name} en route — GPS tracking live`);
+  addLog('info',`Risk: ${result.riskAnalysis.level} (${result.riskAnalysis.score}) | ${result.distance} km`);
+
+  resetBtn();
+}
+
+/* Local fallback dispatch when backend offline */
+function localDispatch(sev) {
+  const avail=fleet.filter(a=>a.status==='available');
+  let nearest=avail[0], minD=Infinity;
+  avail.forEach(a=>{const d=haversine(userLoc.lat,userLoc.lng,a.lat,a.lng);if(d<minD){minD=d;nearest=a;}});
+  const base=Math.max(1,Math.round(minD/(40/60)));
+  const adj=Math.max(1,Math.round(base*(sev==='high'?.70:sev==='medium'?.85:1.0)));
+  const h=new Date().getHours(),tod=((h>=8&&h<=10)||(h>=17&&h<=20))?90:50;
+  const sc=Math.min(100,Math.round(.4*65+.3*tod+.3*(Math.random()*40+40)));
+  nearest.status='busy';
+  return {success:true,dispatchId:'LOCAL-'+Date.now(),ambulance:nearest,distance:minD.toFixed(2),adjustedETA:adj,severity:sev,
+    riskAnalysis:{score:sc,level:sc>80?'HIGH':sc>50?'MEDIUM':'LOW',message:sc>80?'⚠️ HIGH RISK':sc>50?'🟡 Medium risk':'🟢 Low risk'}};
+}
+
+/* ═══════════════════════════════════════════════════════
+   RESET
+═══════════════════════════════════════════════════════ */
+async function resetFleet() {
+  try {
+    await apiFetch(`${API}/reset`,{method:'POST'});
+    addLog('api','✓ POST /api/reset — GPS simulations stopped, fleet reset');
+  } catch(e) { addLog('info','Local reset (backend offline)'); }
+
+  fleet.forEach(a=>a.status='available');
+  assignedId=null; activeEmerg=0;
+  clearInterval(etaTimer);
+  document.getElementById('dispatch-card').style.display='none';
+  if(routeLine){map.removeLayer(routeLine);routeLine=null;}
+  renderAll(); fleet.forEach(addAmbMarker);
+  document.getElementById('gps-badge').textContent='📡 GPS SIMULATION';
+  document.getElementById('gps-badge').classList.remove('active');
+  document.getElementById('s-moving').textContent='0';
+  await loadAmbulances();
+}
+
+/* ═══════════════════════════════════════════════════════
+   UI HELPERS
+═══════════════════════════════════════════════════════ */
+function haversine(lat1,lng1,lat2,lng2){const R=6371,r=v=>v*Math.PI/180,a=Math.sin(r(lat2-lat1)/2)**2+Math.cos(r(lat1))*Math.cos(r(lat2))*Math.sin(r(lng2-lng1)/2)**2;return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));}
+function resetBtn(){const b=document.getElementById('btn-emergency');b.disabled=false;b.innerHTML='🚨 Emergency Call';}
+function showErr(m){document.getElementById('err-msg').textContent=m;document.getElementById('err-box').style.display='flex';}
+function hideErr(){document.getElementById('err-box').style.display='none';}
+function setConnected(ok,msg){
+  document.getElementById('status-dot').className='dot-live '+(ok?'on':'off');
+  document.getElementById('status-txt').textContent=ok?'CONNECTED':'OFFLINE';
+  document.getElementById('status-txt').style.color=ok?'var(--green)':'var(--orange)';
+  const tag=document.getElementById('api-tag');
+  tag.className='api-tag '+(ok?'ok':'err');
+  document.getElementById('api-tag-txt').textContent=ok?('✓ '+msg):'⚠ Backend offline — demo mode';
+}
+
+function renderAll(){ renderStats(); renderAmbList(); renderZones(); renderNearbyPanel(); }
+function renderStats(){
+  document.getElementById('s-total').textContent=fleet.length||'—';
+  document.getElementById('s-avail').textContent=fleet.filter(a=>a.status==='available').length;
+  document.getElementById('s-busy' ).textContent=fleet.filter(a=>a.status==='busy'||a.status==='arrived').length;
+}
+function renderAmbList(){
+  const el=document.getElementById('amb-list'); el.innerHTML='';
+  fleet.forEach(a=>{
+    const isAssigned=a.id===assignedId;
+    const isMoving=a.status==='busy'&&isAssigned;
+    const d=document.createElement('div');
+    d.className='amb-item'+(isAssigned?' assigned':'')+(isMoving?' moving':'');
+    const dotClass=a.status==='arrived'?'arrived':isMoving?'moving':a.status;
+    const badgeClass=a.status==='arrived'?'arrived':isMoving?'moving':'';
+    const badgeText=a.status==='arrived'?'ARRIVED':isMoving?'MOVING 📡':a.status.toUpperCase();
+    d.innerHTML=`<div class="amb-dot ${dotClass}"></div>
+      <div class="amb-info">
+        <div class="amb-name">${isAssigned?'🚨 ':''}${a.name}</div>
+        <div class="amb-hosp">${a.hospital}</div>
+        ${a.phone ? `<div style="font-size:9px;color:var(--green);font-family:var(--f2);margin-top:2px"><a href="tel:${a.phone}" style="color:var(--green);text-decoration:none">📞 ${a.phone}</a></div>` : ''}
+      </div>
+      <div class="amb-badge ${badgeClass}">${badgeText}</div>`;
+    el.appendChild(d);
+  });
+}
+function renderZones(){
+  document.getElementById('r-high').textContent=zones.filter(z=>z.risk==='HIGH').length;
+  document.getElementById('r-med' ).textContent=zones.filter(z=>z.risk==='MEDIUM').length;
+  document.getElementById('r-low' ).textContent=zones.filter(z=>z.risk==='LOW').length;
+  const el=document.getElementById('risk-list'); el.innerHTML='';
+  [...zones].sort((a,b)=>b.score-a.score).slice(0,10).forEach(z=>{
+    const d=document.createElement('div');
+    d.className='risk-item '+z.risk.toLowerCase();
+    d.innerHTML=`<span class="rbadge ${z.risk.toLowerCase()}">${z.risk}</span><span style="flex:1">${z.zone}</span><span style="font-family:var(--f2);font-size:10px;color:var(--txt3)">${z.score}</span>`;
+    el.appendChild(d);
+  });
+}
+
+// ── NEARBY PANEL — shows ambulances sorted by distance from user ──
+function renderNearbyPanel() {
+  const el  = document.getElementById('nearby-list');
+  const sub = document.getElementById('nearby-subtitle');
+  if (!userLoc || !fleet.length) {
+    el.innerHTML = '<div style="color:var(--txt3);font-size:11px;padding:6px">Waiting for your location...</div>';
+    return;
+  }
+
+  // Sort fleet by distance from user
+  const sorted = fleet.map(a => ({
+    ...a,
+    dist: haversine(userLoc.lat, userLoc.lng, a.lat, a.lng),
+  })).sort((a, b) => a.dist - b.dist);
+
+  const top5       = sorted.slice(0, 5);
+  const availNear  = top5.filter(a => a.status === 'available').length;
+  sub.textContent  = `${availNear} available · nearest ${top5[0].dist < 1 ? (top5[0].dist*1000).toFixed(0)+'m' : top5[0].dist.toFixed(2)+'km'}`;
+
+  const medals = ['🥇','🥈','🥉','4️⃣','5️⃣'];
+  el.innerHTML = '';
+  top5.forEach((a, i) => {
+    const isNearest = i === 0;
+    const etaMins   = Math.max(1, Math.round(a.dist / (40/60)));
+    const distTxt   = a.dist < 1 ? (a.dist*1000).toFixed(0)+' m' : a.dist.toFixed(2)+' km';
+    const distColor = a.dist < 1 ? 'var(--green)' : a.dist < 2 ? 'var(--cyan)' : a.dist < 4 ? 'var(--yellow)' : 'var(--orange)';
+    const d = document.createElement('div');
+    d.className = 'nearby-item' + (isNearest ? ' nearest' : '');
+    d.innerHTML = `
+      <div class="nearby-rank">${medals[i]}</div>
+      <div class="nearby-info">
+        <div class="nearby-name">${a.name}${isNearest?' ⭐':''}</div>
+        <div class="nearby-hosp">🏥 ${a.hospital}</div>
+        <div class="nearby-hosp">👤 ${a.driver}</div>
+        <div class="nearby-phone"><a href="tel:${a.phone}" style="color:var(--green);text-decoration:none">📞 ${a.phone||'—'}</a></div>
+        <span class="nearby-badge ${a.status}">${a.status.toUpperCase()}</span>
+      </div>
+      <div class="nearby-right">
+        <div class="nearby-dist" style="color:${distColor}">${distTxt}</div>
+        <div class="nearby-eta">~${etaMins} min</div>
+      </div>`;
+    el.appendChild(d);
+  });
+}
+function addLog(type,msg){
+  const t=new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  const el=document.getElementById('log-list');
+  const d=document.createElement('div');
+  d.className='log-entry '+type;
+  d.innerHTML=`<span class="log-t">${t}</span><span class="log-m">${msg}</span>`;
+  el.prepend(d);
+  while(el.children.length>22) el.removeChild(el.lastChild);
+}
+
+addLog('system','🚑 AmbulanceConnect AI — GPS Edition starting...');
+</script>
+</body>
+</html>
